@@ -49,3 +49,10 @@ medical decision-making. Simulated mode uses synthetic data, no camera.
 `npm test` — scan-speed mapping and gesture debounce logic (no SDK load).
 
 MIT license. Built with AI assistance, as the challenge explicitly allows.
+
+
+## Live demo & video
+
+- Live simulated demo (no camera, no API key): https://riansherin.github.io/signalboard-smartspectra/
+- Demo video: [demo.mp4](demo.mp4)
+- Live SmartSpectra mode: run locally with your own server-side `PRESAGE_API_KEY` (see Setup above). The hosted demo is clearly labelled Simulated and never asks for or exposes an API key.
