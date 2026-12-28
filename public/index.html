@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalBoard — speak without touching</title>
+<style>
+:root{--bg:#0b1020;--card:#161d33;--ink:#eef2ff;--mut:#9fb0d8;--acc:#ffd166;--ok:#5eead4}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:20px 24px 4px}h1{margin:0;font-size:30px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:6px 0 0;max-width:760px;line-height:1.5}
+#signals{display:flex;gap:12px;flex-wrap:wrap;padding:16px 24px}
+.sig{background:var(--card);border:1px solid #26325a;border-radius:14px;padding:10px 16px;min-width:130px}
+.sig b{font-size:24px;display:block}.sig small{color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;padding:8px 24px}
+.tile{background:var(--card);border:3px solid transparent;border-radius:18px;padding:26px 14px;text-align:center;font-size:21px;transition:.15s}
+.tile.scan{border-color:var(--acc);transform:scale(1.04);background:#1d2747}
+.tile.picked{border-color:var(--ok);background:#12332e}
+#said{margin:18px 24px;background:#101830;border:1px dashed #33457e;border-radius:14px;padding:16px 20px;font-size:22px;min-height:64px}
+#quest{margin:0 24px 10px;color:var(--acc);font-size:18px}
+.controls{padding:6px 24px 26px;display:flex;gap:10px;flex-wrap:wrap}
+button{background:#22305c;color:var(--ink);border:1px solid #3a4d8f;border-radius:999px;padding:10px 18px;font-size:15px;cursor:pointer}
+button:hover{background:#2b3d72}
+dialog{background:var(--card);color:var(--ink);border:1px solid #33457e;border-radius:18px;max-width:560px;line-height:1.55}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+</style></head><body>
+<header><h1>Signal<span>Board</span></h1>
+<p class="sub">Speak without touching. Tiles scan automatically — <b>smile</b> to choose, look <b>surprised</b> to go back.
+Your breathing sets the scan speed; pulse &amp; HRV drive the calm light. Built for people who cannot use hands or voice, and for anyone whose hands are full.</p></header>
+<div id="signals">
+ <div class="sig"><small>Source</small><b id="s-source">…</b></div>
+ <div class="sig"><small>Pulse</small><b id="s-pulse">–</b></div>
+ <div class="sig"><small>Breathing /min</small><b id="s-breath">–</b></div>
+ <div class="sig"><small>HRV</small><b id="s-hrv">–</b></div>
+ <div class="sig"><small>Expression</small><b id="s-expr">–</b></div>
+</div>
+<p id="quest"></p>
+<main id="board" aria-label="Communication board"></main>
+<div id="said" aria-live="polite">Your sentence appears here…</div>
+<div class="controls">
+ <button id="mode">🎮 Play Signal Quest (gesture training game)</button>
+ <button id="clear">Clear sentence</button>
+ <button id="speak">🔊 Speak sentence</button>
+</div>
+<dialog id="consent"><h2>Camera consent &amp; data handling</h2>
+<p>SignalBoard only measures while a session runs, after you agree. In live mode the Presage SmartSpectra SDK
+reads pulse, breathing, HRV and expression from the camera; frames are <b>never recorded, uploaded or stored</b> by this app,
+SDK telemetry is <b>off</b>, and the API key never leaves the server. Signals are interaction inputs only — not medical
+diagnosis or treatment. Simulated mode uses synthetic data and no camera at all.</p>
+<button id="agree">I understand — start</button></dialog>
+<script>
+const phrases=['Yes','No','I need help','Water, please','Thank you','I am in pain','Call my family','Wait a moment'];
+const board=document.getElementById('board'),said=document.getElementById('said'),quest=document.getElementById('quest');
+let idx=0,scanMs=1400,timer=null,game=false,score=0,target=null,lastGesture=0,sentence=[];
+phrases.forEach(p=>{const d=document.createElement('div');d.className='tile';d.textContent=p;board.appendChild(d)});
+const tiles=[...board.children];
+function paint(){tiles.forEach((t,i)=>t.classList.toggle('scan',i===idx))}
+function tick(){idx=(idx+1)%tiles.length;paint();timer=setTimeout(tick,scanMs)}
+function choose(){
+ const p=phrases[idx];tiles[idx].classList.add('picked');setTimeout(()=>tiles[idx].classList.remove('picked'),700);
+ if(game){ if(p===target){score++;quest.textContent=`✅ +1 — score ${score}. Next: smile on “${nextTarget()}”`} else quest.textContent=`Not that one — smile on “${target}”`; return; }
+ sentence.push(p);said.textContent=sentence.join(' · ');
+}
+function nextTarget(){target=phrases[Math.floor(Math.random()*phrases.length)];return target}
+document.getElementById('mode').onclick=()=>{game=!game;score=0;
+ quest.textContent=game?`🎮 Signal Quest: smile when the scan lands on “${nextTarget()}”. Breathing faster = scan faster!`:'';
+ document.getElementById('mode').textContent=game?'💬 Back to communication board':'🎮 Play Signal Quest (gesture training game)'};
+document.getElementById('clear').onclick=()=>{sentence=[];said.textContent='Your sentence appears here…'};
+document.getElementById('speak').onclick=()=>speechSynthesis.speak(new SpeechSynthesisUtterance(sentence.join('. ')||'Nothing yet'));
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();choose()} if(e.code==='Backspace'){sentence.pop();said.textContent=sentence.join(' · ')||'Your sentence appears here…'}});
+const dlg=document.getElementById('consent');dlg.showModal();
+document.getElementById('agree').onclick=()=>{dlg.close();paint();tick();
+ const es=new EventSource('/events');
+ es.onmessage=e=>{const s=JSON.parse(e.data);
+  document.getElementById('s-source').textContent=s.source==='sdk'?'SmartSpectra live':'Simulated';
+  document.getElementById('s-pulse').textContent=s.pulse??'–';
+  document.getElementById('s-breath').textContent=s.breathing??'–';
+  document.getElementById('s-hrv').textContent=s.hrv??'–';
+  document.getElementById('s-expr').textContent=s.expression?`${s.expression} ${s.expressionScore??''}%`:'–';
+  if(s.breathing)scanMs=Math.min(2400,Math.max(700,2600-s.breathing*90)); // calmer breath, gentler scan
+  const now=Date.now();
+  if(now-lastGesture>1200&&s.expressionScore>=70){
+    if(s.expression==='happy'){lastGesture=now;choose()}
+    if(s.expression==='surprise'||s.expression==='surprised'){lastGesture=now;sentence.pop();said.textContent=sentence.join(' · ')||'Your sentence appears here…'}
+  }};
+};
+</script></body></html>
